@@ -1,0 +1,30 @@
+name: Elixir
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  consensus:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: self
+          persist-credentials: false
+      - id: standard
+        run: echo "ref=$(head -1 self/consensus-ref)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: Adapton/adapton-consensus
+          ref: ${{ steps.standard.outputs.ref }}
+          path: consensus
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '27'
+          elixir-version: '1.18'
+      - working-directory: self
+        shell: bash
+        run: |
+          mix format --check-formatted
+          mix test
+          python3 test/check.py ../consensus | tee -a "$GITHUB_STEP_SUMMARY"
