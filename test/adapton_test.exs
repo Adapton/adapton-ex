@@ -2,6 +2,26 @@ defmodule AdaptonTest do
   use ExUnit.Case, async: true
   import Adapton
 
+  test "graph records are isolated and released even on exceptions" do
+    with_graph(fn outer ->
+      x = cell(outer, "x", [1])
+      before = Process.get_keys() |> MapSet.new()
+
+      assert_raise RuntimeError, "stop", fn ->
+        with_graph(fn inner ->
+          y = cell(inner, "x", [2])
+          t = thunk(inner, "read", y, fn -> get(inner, y) end)
+          assert force(inner, t) == [2]
+          assert get(outer, x) == [1]
+          raise "stop"
+        end)
+      end
+
+      assert MapSet.new(Process.get_keys()) == before
+      assert get(outer, x) == [1]
+    end)
+  end
+
   test "projected reads and repair" do
     for logging <- [false, true] do
       with_graph([history: logging], fn g ->

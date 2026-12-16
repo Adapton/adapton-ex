@@ -18,7 +18,9 @@ with_graph(fn graph ->
 end)
 ```
 
-Each graph lives in a private ETS table owned by the calling process.
+Each graph stores nodes and edges in one map in the owner's process
+dictionary, keyed by graph identity. A private ETS table holds metadata
+and optional history. Closing a graph releases both stores.
 Use with_graph for cleanup on return or exception. For a long-lived graph,
 create it with new/0 in its owner and use close/1 when finished. Keep all
 operations in that process. A GenServer can own a graph and serve requests
@@ -46,8 +48,8 @@ Add this tuple to your Mix dependencies and run `mix deps.get`.
 
 ## Crossover plots
 
-For 32,768 values and 16 edits, the DCG took 1.30× as much time as repeated sorting for **full output**
-(94.39 vs 72.59 ms). Requesting just the first 256 took 14.72 ms.
+For 32,768 values and 16 edits, the DCG ran 1.73× as fast as repeated sorting for **full output**
+(59.70 vs 103.34 ms). Requesting just the first 256 took 9.96 ms.
 
 Each point includes the initial demand and all subsequent edits and demands.
 The dashed orange line sorts the whole input from scratch each time.
@@ -67,10 +69,10 @@ crossover through edit 16. The last four columns are total milliseconds at edit 
 
 | Values | First 256 | First 10% | All | Sort ms | 256 ms | 10% ms | All ms |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,096 | 4 | 4 | — | 7.65 | 4.36 | 4.98 | 11.44 |
-| 8,192 | 2 | 4 | — | 15.95 | 5.48 | 9.45 | 27.38 |
-| 16,384 | 1 | 4 | — | 44.43 | 10.22 | 18.26 | 58.46 |
-| 32,768 | 2 | 4 | — | 72.59 | 14.72 | 35.73 | 94.39 |
+| 4,096 | 1 | 2 | 4 | 8.95 | 2.02 | 2.25 | 7.14 |
+| 8,192 | 1 | 2 | 4 | 23.64 | 4.24 | 4.51 | 11.00 |
+| 16,384 | 1 | 1 | 4 | 55.51 | 6.06 | 9.71 | 22.38 |
+| 32,768 | 1 | 2 | 8 | 103.34 | 9.96 | 19.75 | 59.70 |
 
 This [benchmark](bench/) uses a balanced merge tree with 256-value leaves.
 It follows the [Rust crossover plots](https://github.com/Adapton/adapton-rs#crossover-plots)
@@ -95,7 +97,8 @@ Each checkpoint starts a fresh graph. Input values follow the Park–Miller
 recurrence (multiplier 48271). Edit i, starting at zero, writes −i−1 to
 block (11 + 37i) modulo the block count. The 10% demand rounds down.
 [Raw nanoseconds](bench/samples.csv) include runtime and GC noise.
-The DCG uses private ETS tables in the calling process.
+The owner process keeps cached values on its heap so that graph lookups
+can share lists without copying them through ETS.
 
 Measured on a shared Linux Xeon Platinum 8573C host with Elixir 1.18.3 and OTP 27.
 Use these results for comparisons within this port. Near ties can change
