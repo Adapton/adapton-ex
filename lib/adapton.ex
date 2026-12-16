@@ -26,10 +26,17 @@ defmodule Adapton do
       {:counts, 0, 0, 0, 0, 0, 0}
     ])
 
+    # A single graph-scoped map keeps cached terms on the owner heap.
+    # ETS would copy entire results on every node and edge lookup.
+    Process.put({__MODULE__, g}, %{})
     g
   end
 
-  def close(g), do: :ets.delete(g)
+  def close(g) do
+    :ets.delete(g)
+    Process.delete({__MODULE__, g})
+    true
+  end
 
   def with_graph(options \\ [], fun) do
     g = new(options)
@@ -41,7 +48,18 @@ defmodule Adapton do
     end
   end
 
+  defp records(g) do
+    Process.get({__MODULE__, g}) || raise ArgumentError, "closed graph or wrong owner"
+  end
+
+  defp fetch(g, {kind, _} = k) when kind in [:node, :edge], do: Map.fetch!(records(g), k)
   defp fetch(g, k), do: :ets.lookup_element(g, k, 2)
+
+  defp store(g, {kind, _} = k, v) when kind in [:node, :edge] do
+    Process.put({__MODULE__, g}, Map.put(records(g), k, v))
+    true
+  end
+
   defp store(g, k, v), do: :ets.insert(g, {k, v})
   defp tick(g), do: :ets.update_counter(g, :clock, 1)
   defp count(g, index), do: :ets.update_counter(g, :counts, {index + 1, 1})
@@ -187,7 +205,7 @@ defmodule Adapton do
     for id <- n.trace do
       x = hd(edge(g, id).dst)
       store(g, {:readers, x}, List.delete(readers(g, x), id))
-      :ets.delete(g, {:edge, id})
+      Process.put({__MODULE__, g}, Map.delete(records(g), {:edge, id}))
       event(g, "removeEdge", %{edgeId: id})
     end
   end
@@ -231,7 +249,7 @@ defmodule Adapton do
 
   defp allocate(g, x, key, body, poke \\ false) when is_binary(x) do
     time = tick(g)
-    old = :ets.lookup_element(g, {:node, x}, 2, nil)
+    old = Map.get(records(g), {:node, x})
     if old && is_nil(old.body) != is_nil(body), do: raise(ArgumentError, "conflicting node kinds")
     changed = is_nil(old) or old.key !== key
 
