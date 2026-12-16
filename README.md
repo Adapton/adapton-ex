@@ -34,6 +34,16 @@ after a failed evaluation because earlier writes are not rolled back.
 Use new(history: true) to retain snapshots for history/1. The six counts
 are puts, gets, forces, misses, re-evaluations and reuses.
 
+## Install v0.1.0
+
+This release targets [Adapton consensus v4](https://github.com/Adapton/adapton-consensus/tree/v4).
+
+Add this tuple to your Mix dependencies and run `mix deps.get`.
+
+```elixir
+{:adapton, github: "Adapton/adapton-ex", tag: "v0.1.0"}
+```
+
 ## Crossover plots
 
 For 32,768 values and 16 edits, the DCG took 1.30× as much time as repeated sorting for **full output**
