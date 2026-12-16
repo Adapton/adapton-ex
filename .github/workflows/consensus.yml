@@ -28,3 +28,22 @@ jobs:
           mix format --check-formatted
           mix test
           python3 test/check.py ../consensus | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(cat ../consensus/standard/VERSION)" = 4
+          mix local.hex --force
+          mix hex.build
+  tag:
+    needs: consensus
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.before == 'f2fcaf5b8652db30ec18e0f53046424dd01fe768' &&
+      startsWith(github.event.head_commit.message, 'Release v0.1.0 for consensus v4')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create v0.1.0 on the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref=refs/tags/v0.1.0 -f sha="$GITHUB_SHA"
