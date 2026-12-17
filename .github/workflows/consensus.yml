@@ -1,5 +1,11 @@
 name: Elixir
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', '**/*.svg', '**/*.png']
+  pull_request:
+    paths-ignore: ['**/*.md', '**/*.svg', '**/*.png']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -28,7 +34,7 @@ jobs:
           mix format --check-formatted
           mix test
           python3 test/check.py ../consensus | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$(cat ../consensus/standard/VERSION)" = 4
+          test "$(cat ../consensus/standard/VERSION)" = 6
           mix local.hex --force
           mix hex.build
   tag:
