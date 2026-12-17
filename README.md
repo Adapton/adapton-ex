@@ -38,7 +38,7 @@ are puts, gets, forces, misses, re-evaluations and reuses.
 
 ## Install v0.1.0
 
-This release targets [Adapton consensus v4](https://github.com/Adapton/adapton-consensus/tree/v4).
+The original release targets [Adapton consensus v4](https://github.com/Adapton/adapton-consensus/tree/v4).
 
 Add this tuple to your Mix dependencies and run `mix deps.get`.
 
@@ -113,10 +113,15 @@ python3 bench/plot.py
 The plot script regenerates the SVGs and prints the replacement table rows.
 </details>
 
-## Consensus v4
+## Consensus v6
+
+CI checks all eight manifest experiments and 155 general-chunking histories
+covering 4,499 demands. The native engine runs the rename, scope and grid
+programs supplied by the pinned consensus checkout. The checker compares
+outputs and histories independently. Timing has no pass threshold.
 
 Use Elixir 1.18, OTP 27, Python 3 and a sibling checkout of
-[adapton-consensus](https://github.com/Adapton/adapton-consensus) at tag v4.
+[adapton-consensus](https://github.com/Adapton/adapton-consensus) at the revision in `consensus-ref`.
 
 ```sh
 mix format --check-formatted
