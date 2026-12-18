@@ -2,6 +2,26 @@ defmodule AdaptonTest do
   use ExUnit.Case, async: true
   import Adapton
 
+  test "a quiet sibling retains only its current reader" do
+    with_graph(fn g ->
+      x = cell(g, "x", 0)
+      y = cell(g, "y", 0)
+      total = thunk(g, "sum", {x, y}, fn -> get(g, x) + get(g, y) end)
+      root = thunk(g, "root", total, fn -> force(g, total) end)
+      assert force(g, root) == 0
+
+      for i <- 1..100 do
+        put(g, x, rem(i, 2))
+        assert force(g, root) == rem(i, 2)
+        lists = for {{:readers, _}, ids} <- :ets.tab2list(g), do: ids
+        assert Enum.sum(Enum.map(lists, &length/1)) == 3
+      end
+
+      put(g, y, 7)
+      assert force(g, root) == 7
+    end)
+  end
+
   test "graph records are isolated and released even on exceptions" do
     with_graph(fn outer ->
       x = cell(outer, "x", [1])
