@@ -34,7 +34,7 @@ jobs:
           mix format --check-formatted
           mix test
           python3 test/check.py ../consensus | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$(cat ../consensus/standard/VERSION)" = 6
+          test "$(cat ../consensus/standard/VERSION)" = 7
           mix local.hex --force
           mix hex.build
   tag:
