@@ -1,4 +1,7 @@
 # adapton-ex
+
+[Run the type checker and explore the experiment drivers](EXAMPLES.md)
+
 Demand-driven incremental computation in Elixir.
 
 ```elixir
