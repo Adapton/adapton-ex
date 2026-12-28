@@ -18,12 +18,14 @@ defmodule Adapton do
     g = :ets.new(__MODULE__, [:private, :ordered_set])
 
     :ets.insert(g, [
+      {:pending, nil},
+      {:captures, []},
       {:logging, Keyword.get(options, :history, false)},
       {:clock, 0},
       {:serial, 1000},
       {:stack, []},
       {:scope, ""},
-      {:counts, 0, 0, 0, 0, 0, 0}
+      {:counts, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
     ])
 
     # A single graph-scoped map keeps cached terms on the owner heap.
@@ -63,7 +65,9 @@ defmodule Adapton do
   defp store(g, k, v), do: :ets.insert(g, {k, v})
   defp tick(g), do: :ets.update_counter(g, :clock, 1)
   defp count(g, index), do: :ets.update_counter(g, :counts, {index + 1, 1})
-  def counts(g), do: :ets.lookup(g, :counts) |> hd() |> Tuple.to_list() |> tl()
+  def counts(g), do: Enum.take(counts_v8(g), 6)
+  def reset_stats(g), do: :ets.insert(g, {:counts, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
+  def counts_v8(g), do: :ets.lookup(g, :counts) |> hd() |> Tuple.to_list() |> tl()
 
   defp scope(g, x) do
     case fetch(g, :scope) do
@@ -101,7 +105,13 @@ defmodule Adapton do
   end
 
   def history(g) do
-    for k <- [:events, :nodes, :edges], into: %{} do
+    extra =
+      case fetch(g, :captures) do
+        [] -> %{}
+        rows -> %{checkpoints: Enum.reverse(rows)}
+      end
+
+    for k <- [:events, :nodes, :edges], into: extra do
       {k, :ets.select(g, [{{{:log, k, :_}, :"$1"}, [], [:"$1"]}])}
     end
   end
@@ -211,6 +221,7 @@ defmodule Adapton do
   end
 
   defp mark(g, e, flag) do
+    if e.src != @top, do: count(g, if(flag, do: 7, else: 8))
     e = %{e | dirty: flag}
     store(g, {:edge, e.id}, e)
     event(g, if(flag, do: "edgeSignaled", else: "edgeAligned"), %{edgeId: e.id})
@@ -335,6 +346,7 @@ defmodule Adapton do
 
   def force(g, %Thunk{graph: g, name: x}) do
     v = demand(g, node_at(g, x), nil)
+    if fetch(g, :logging) and fetch(g, :stack) == [], do: store(g, :pending, x)
     count(g, 3)
     v
   end
@@ -347,6 +359,7 @@ defmodule Adapton do
         e = edge(g, id)
 
         if e.dirty do
+          count(g, 10)
           child = node_at(g, hd(e.dst))
 
           valid =
@@ -391,6 +404,7 @@ defmodule Adapton do
         if stale, do: event(g, "repairBegin", %{nodeId: n.id})
 
         if not stale or repair(g, n) do
+          if stale, do: count(g, 9)
           if stale, do: event(g, "repairEnd", %{nodeId: n.id, outcome: "aligned"})
           event(g, "forceEnd", %{edgeId: e.id})
           count(g, 6)
@@ -446,5 +460,87 @@ defmodule Adapton do
     end
 
     v
+  end
+
+  def checkpoint(g, %Thunk{graph: g, name: x}) do
+    if fetch(g, :logging) do
+      unless fetch(g, :stack) == [] and fetch(g, :pending) == x do
+        raise ArgumentError, "expected last outer demand"
+      end
+
+      store(g, :pending, nil)
+      key = {:baseline, x}
+
+      {previous, old} =
+        case :ets.lookup(g, key) do
+          [] -> {nil, %{}}
+          [{_, pair}] -> pair
+        end
+
+      current =
+        for {{:node, name}, n} <- records(g), into: %{} do
+          sample = if n.body, do: n.result, else: {0, n.key}
+          {name, {n.id, sample}}
+        end
+
+      rows =
+        for {name, {id, sample}} <- current do
+          {before, prior} = Map.get(old, name, {nil, nil})
+
+          relation =
+            cond do
+              is_nil(sample) -> "unevaluated"
+              is_nil(before) -> "new"
+              is_nil(prior) -> "unknown"
+              elem(sample, 1) === elem(prior, 1) -> "same"
+              true -> "changed"
+            end
+
+          kind = if node_at(g, name).body, do: "result", else: "cell"
+          %{before: before, after: id, kind: kind, relation: relation}
+        end
+
+      size = :ets.select_count(g, [{{{:log, :events, :_}, :_}, [], [true]}])
+      store(g, key, {size, current})
+
+      cp = %{
+        eventCount: size,
+        previousEventCount: previous,
+        root: node_at(g, x).id,
+        comparisons: rows
+      }
+
+      store(g, :captures, [cp | fetch(g, :captures)])
+      cp
+    end
+  end
+
+  def group(g) do
+    key = {:group, make_ref()}
+    :ets.insert(g, {key, []})
+    {g, key}
+  end
+
+  def observe({g, key} = group, root) do
+    force(g, root)
+    id = make_ref()
+    :ets.insert(g, {key, [{id, root} | fetch(g, key)]})
+    {group, id}
+  end
+
+  def stabilize({g, key}) do
+    Enum.each(Enum.reverse(fetch(g, key)), fn {_, root} -> force(g, root) end)
+  end
+
+  def release({{g, key}, id}) do
+    :ets.insert(g, {key, List.keydelete(fetch(g, key), id, 0)})
+    :ok
+  end
+
+  def value({{g, key}, id}) do
+    case List.keyfind(fetch(g, key), id, 0) do
+      nil -> :released
+      {_, root} -> {:ok, force(g, root)}
+    end
   end
 end
