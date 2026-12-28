@@ -1,0 +1,17 @@
+name: Registry check
+on:
+  push:
+    branches: [release/registry-v9]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          HAS_HEX_API_KEY: ${{ secrets.HEX_API_KEY != '' }}
+          HAS_HEX_API_TOKEN: ${{ secrets.HEX_API_TOKEN != '' }}
+          HAS_HEX_KEY: ${{ secrets.HEX_KEY != '' }}
+        run: |
+          env | grep '^HAS_'
+          curl -sSL -o result -w 'HTTP %{http_code}\n' https://hex.pm/api/packages/adapton
+          head -c 400 result
