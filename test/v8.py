@@ -35,7 +35,7 @@ expected = json.loads((suite.STANDARD / 'checkpoints-v8.json').read_text())
 with tempfile.TemporaryDirectory() as tmp:
     folder = Path(tmp)
     
-    commands = {'elixir': ([sys.executable, __file__, sys.argv[1], *['mix','run','test/settled.exs']], Path.cwd())}
+    commands = {'elixir': ([sys.executable, __file__, sys.argv[1], *['elixir','-r','lib/adapton.ex','test/settled.exs']], Path.cwd())}
     for case, program in [('QuickHull', suite.quick_hull), ('mergeSort', suite.merge_sort),
                           ('control', suite.long_value)]:
         actual = suite.run(case, program, commands, folder)
