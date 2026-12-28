@@ -1,0 +1,65 @@
+name: Release
+on:
+  push:
+    branches: [release/publish-v0.2.0]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+          github-token: ${{ github.token }}
+          run-id: 52382521419
+      - name: Verify the tested tree and publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: Adapton/adapton-ex
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/52382521419 | jq -e '.head_sha == "2ef0a0b413686bb548f4b3a94409898730141889" and .conclusion == "success" and .event == "pull_request"'
+          tree=$(gh api repos/$GH_REPO/commits/e002abd2370a76336d4407ff2bbf9db5ccb1ce50 --jq .commit.tree.sha)
+          test "$tree" = "$(gh api repos/$GH_REPO/commits/2ef0a0b413686bb548f4b3a94409898730141889 --jq .commit.tree.sha)"
+          sha256sum adapton-0.2.0.tar
+          gh release create v0.2.0 adapton-0.2.0.tar --target e002abd2370a76336d4407ff2bbf9db5ccb1ce50 --title 'v0.2.0 — Standing Demand (Adapton v9)' --notes 'Observe roots, stabilize live registrations in order after edits, and release individual observers. Ordinary demand remains available throughout. Includes v8 repair counts and settled checkpoints. Tested with Elixir 1.18 and OTP 27. The attached Hex tarball has been tested from an independent Mix project.'
+          test "$(gh api repos/$GH_REPO/commits/v0.2.0 --jq .sha)" = "e002abd2370a76336d4407ff2bbf9db5ccb1ce50"
+          gh release view v0.2.0 --json assets,isDraft --jq '{draft:.isDraft,assets:[.assets[].name]}'
+  registry:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+          github-token: ${{ github.token }}
+          run-id: 52382521419
+      - name: Publish to Hex and verify the public archive
+        shell: bash
+        env:
+          HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+        run: |
+          set -euo pipefail
+          file=adapton-0.2.0.tar
+          if [[ -z "$HEX_API_KEY" ]]; then
+            echo "::error::Missing HEX_API_KEY for the first public Hex release"
+            exit 1
+          fi
+          status=$(curl -sS -o current -w '%{http_code}' https://hex.pm/api/packages/adapton)
+          if [[ "$status" == 404 ]]; then
+            curl --fail-with-body -sS -A "adapton-ex release (https://github.com/Adapton/adapton-ex)" \
+              -H "Authorization: $HEX_API_KEY" -H 'Content-Type: application/octet-stream' -H 'Accept: application/json' \
+              --data-binary "@$file" 'https://hex.pm/api/packages/adapton/releases?replace=false' -o response
+          else
+            test "$status" = 200
+            jq -e '.releases | any(.version == "0.2.0")' current
+          fi
+          curl --retry 8 --retry-all-errors --retry-delay 5 -fsSL "https://repo.hex.pm/tarballs/$file" -o remote
+          cmp "$file" remote
+          echo "Verified release on Hex"
