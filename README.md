@@ -38,10 +38,12 @@ are puts, gets, forces, misses, re-evaluations and reuses.
 
 ## Install from source
 
+Version 0.2.0 implements [Adapton standard v9](https://github.com/Adapton/adapton-consensus/blob/v9/standard/release-v9.md), including Standing Demand.
+
 Add this tuple to your Mix dependencies and run `mix deps.get`.
 
 ```elixir
-{:adapton, github: "Adapton/adapton-ex", branch: "main"}
+{:adapton, github: "Adapton/adapton-ex", tag: "v0.2.0"}
 ```
 
 ## Crossover plots

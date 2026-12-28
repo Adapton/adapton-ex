@@ -40,19 +40,37 @@ jobs:
           test "$(cat ../consensus/standard/VERSION)" = 9
           mix local.hex --force
           mix hex.build
-  tag:
-    needs: consensus
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.before == 'f2fcaf5b8652db30ec18e0f53046424dd01fe768' &&
-      startsWith(github.event.head_commit.message, 'Release v0.1.0 for consensus v4')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Create v0.1.0 on the tested commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f ref=refs/tags/v0.1.0 -f sha="$GITHUB_SHA"
+          mix hex.publish package --dry-run --yes
+          mkdir -p "$RUNNER_TEMP/client/adapton"
+          cp adapton-0.2.0.tar "$RUNNER_TEMP/client/"
+          cd "$RUNNER_TEMP/client"
+          tar -xOf adapton-0.2.0.tar contents.tar.gz | tar -xz -C adapton
+          cat > mix.exs <<'EX'
+          defmodule Client.MixProject do
+            use Mix.Project
+            def project, do: [app: :client, version: "0.1.0", deps: [{:adapton, "== 0.2.0", path: "adapton"}]]
+          end
+          EX
+          cat > client.exs <<'EX'
+          import Adapton
+          with_graph(fn g ->
+            x = cell(g, "input", 20)
+            root = thunk(g, "double", x, fn -> 2 * get(g, x) end)
+            grp = group(g)
+            h = observe(grp, root)
+            {:ok, 40} = value(h)
+            put(g, x, 21)
+            stabilize(grp)
+            {:ok, 42} = value(h)
+            release(h)
+            :released = value(h)
+            42 = force(g, root)
+          end)
+          EX
+          mix run client.exs
+          echo "Verified Hex tarball"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          if-no-files-found: error
+          path: self/adapton-0.2.0.tar
