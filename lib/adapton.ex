@@ -19,6 +19,7 @@ defmodule Adapton do
 
     :ets.insert(g, [
       {:pending, nil},
+      {:counting, Keyword.get(options, :history, false) or Keyword.get(options, :counts, true)},
       {:captures, []},
       {:logging, Keyword.get(options, :history, false)},
       {:clock, 0},
@@ -64,7 +65,9 @@ defmodule Adapton do
 
   defp store(g, k, v), do: :ets.insert(g, {k, v})
   defp tick(g), do: :ets.update_counter(g, :clock, 1)
-  defp count(g, index), do: :ets.update_counter(g, :counts, {index + 1, 1})
+  defp count(g, index) do
+    if fetch(g, :counting), do: :ets.update_counter(g, :counts, {index + 1, 1})
+  end
   def counts(g), do: Enum.take(counts_v8(g), 6)
   def reset_stats(g), do: :ets.insert(g, {:counts, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
   def counts_v8(g), do: :ets.lookup(g, :counts) |> hd() |> Tuple.to_list() |> tl()
